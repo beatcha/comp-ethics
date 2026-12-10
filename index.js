@@ -22,7 +22,7 @@ function main() {
   scene.background = new THREE.Color("black");
 
   {
-    const planeSize = 40;
+    const planeSize = 20;
 
     const loader = new THREE.TextureLoader();
     const texture = loader.load(
@@ -47,15 +47,15 @@ function main() {
 
   {
     const skyColor = 0xb1e1ff; // light blue
-    const groundColor = 0xb97a20; // brownish orange
-    const intensity = 2;
+    const groundColor = "red"; // brownish orange
+    const intensity = 20;
     const light = new THREE.HemisphereLight(skyColor, groundColor, intensity);
     scene.add(light);
   }
 
   {
     const color = 0xffffff;
-    const intensity = 2.5;
+    const intensity = 2;
     const light = new THREE.DirectionalLight(color, intensity);
     light.position.set(5, 10, 2);
     scene.add(light);
