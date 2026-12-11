@@ -6,9 +6,10 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 function main() {
   const canvas = document.querySelector("#c");
   const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.2;
 
   const fov = 45;
   const aspect = 2; // the canvas default
@@ -25,23 +26,27 @@ function main() {
   scene.background = new THREE.Color(0xb8c3ca);
 
   {
-    const skyColor = 0xe3edf5;
-    const groundColor = 0x9a968f;
-    const intensity = 1.2;
+    const skyColor = 0xeaf3ff;
+    const groundColor = 0xb0aaa2;
+    const intensity = 1.35;
     const light = new THREE.HemisphereLight(skyColor, groundColor, intensity);
     scene.add(light);
   }
 
-  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+  scene.add(new THREE.AmbientLight(0xffffff, 0.8));
 
   {
     const color = 0xffffff;
-    const intensity = 0.45;
+    const intensity = 0.65;
     const light = new THREE.DirectionalLight(color, intensity);
     light.position.set(-4, 8, 5);
     scene.add(light);
     scene.add(light.target);
   }
+
+  const fillLight = new THREE.DirectionalLight(0xd8e7ff, 0.3);
+  fillLight.position.set(5, 4, -6);
+  scene.add(fillLight);
 
   function frameArea(sizeToFitOnScreen, boxSize, boxCenter, camera) {
     const halfSizeToFitOnScreen = sizeToFitOnScreen * 0.5;
@@ -69,20 +74,29 @@ function main() {
     camera.lookAt(boxCenter.x, boxCenter.y, boxCenter.z);
   }
 
-  function addRedMarker(box) {
+  function addRedMarker(box, { radiusFactor = 0.32, minRadius = 2.5, heightOffset = 2 } = {}) {
     if (box.isEmpty()) return;
 
     const size = box.getSize(new THREE.Vector3());
-    const radius = Math.max(2.5, Math.max(size.x, size.z) * 0.32);
+    const radius = Math.max(minRadius, Math.max(size.x, size.z) * radiusFactor);
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+    canvas.width = canvas.height = 256;
     const context = canvas.getContext("2d");
     context.beginPath();
-    context.arc(64, 64, 48, 0, Math.PI * 2);
-    context.strokeStyle = "#ff1010";
-    context.lineWidth = 14;
+    context.arc(128, 128, 94, 0, Math.PI * 2);
+    context.shadowColor = "rgba(0, 0, 0, 0.65)";
+    context.shadowBlur = 12;
+    context.fillStyle = "#ff1010";
+    context.fill();
+    context.shadowBlur = 0;
+    context.lineWidth = 18;
+    context.strokeStyle = "#ffffff";
+    context.stroke();
+    context.lineWidth = 5;
+    context.strokeStyle = "#202020";
     context.stroke();
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     const marker = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: texture,
@@ -94,11 +108,85 @@ function main() {
     marker.scale.set(radius * 2, radius * 2, 1);
     marker.position.set(
       (box.min.x + box.max.x) / 2,
-      box.max.y + Math.max(2, size.y * 0.35),
+      box.max.y + Math.max(heightOffset, size.y * 0.15),
       (box.min.z + box.max.z) / 2,
     );
     marker.renderOrder = 10;
     scene.add(marker);
+  }
+
+  function addCctvMarker(position) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext("2d");
+    context.beginPath();
+    context.arc(128, 128, 112, 0, Math.PI * 2);
+    context.fillStyle = "#0877d1";
+    context.fill();
+    context.lineWidth = 18;
+    context.strokeStyle = "#ffffff";
+    context.stroke();
+    context.lineWidth = 6;
+    context.strokeStyle = "#142536";
+    context.stroke();
+
+    // Simple white camera glyph inside the circular marker.
+    context.fillStyle = "#ffffff";
+    context.fillRect(73, 103, 91, 55);
+    context.beginPath();
+    context.moveTo(164, 116);
+    context.lineTo(196, 98);
+    context.lineTo(196, 166);
+    context.lineTo(164, 148);
+    context.closePath();
+    context.fill();
+    context.fillRect(94, 158, 14, 26);
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const marker = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false,
+        toneMapped: false,
+      }),
+    );
+    marker.scale.set(4.5, 4.5, 1);
+    marker.position.copy(position);
+    marker.renderOrder = 11;
+    scene.add(marker);
+  }
+
+  function findBuildingCorner(objects, bounds, xSide, zSide) {
+    const size = bounds.getSize(new THREE.Vector3());
+    const target = new THREE.Vector3(
+      xSide > 0 ? bounds.max.x : bounds.min.x,
+      bounds.max.y - Math.min(2, size.y * 0.08),
+      zSide > 0 ? bounds.max.z : bounds.min.z,
+    );
+    let nearestPoint = null;
+    let nearestScore = Infinity;
+    const point = new THREE.Vector3();
+
+    objects.forEach((object) => {
+      const positions = object.geometry?.attributes?.position;
+      if (!positions) return;
+
+      for (let i = 0; i < positions.count; i += 1) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+        const dx = (point.x - target.x) / Math.max(size.x, 1);
+        const dy = (point.y - target.y) / Math.max(size.y, 1);
+        const dz = (point.z - target.z) / Math.max(size.z, 1);
+        const score = dx * dx + dz * dz + dy * dy * 0.4;
+        if (score < nearestScore) {
+          nearestScore = score;
+          nearestPoint = point.clone();
+        }
+      }
+    });
+
+    return nearestPoint ?? target;
   }
 
   {
@@ -148,6 +236,51 @@ function main() {
         console.warn("Could not find the police vehicle lightbar in the GLTF.");
       }
 
+      // Mark two person models that contain exported mesh geometry.
+      ["Man01", "Man02"].forEach((personName) => {
+        const personNodeIndex = sourceNodes.findIndex((node) => node.name === personName);
+        const personObjects = objectsForNodeIndices(new Set([personNodeIndex]));
+        const personBounds = new THREE.Box3();
+        personObjects.forEach((object) => {
+          personBounds.union(new THREE.Box3().setFromObject(object));
+        });
+        if (personNodeIndex >= 0 && !personBounds.isEmpty()) {
+          addRedMarker(personBounds, { radiusFactor: 0.5, minRadius: 1.1, heightOffset: 0.6 });
+        } else {
+          console.warn(`Could not find person model ${personName} in the GLTF.`);
+        }
+      });
+
+      // Three widely spaced building meshes, with CCTV markers near an upper edge.
+      [
+        { name: "POLYFACE.075", xSide: 1, zSide: 1 },
+        { name: "POLYFACE.086", xSide: -1, zSide: 1 },
+        { name: "POLYFACE.128", xSide: -1, zSide: -1 },
+      ].forEach(({ name: buildingName, xSide, zSide }) => {
+          const buildingNodeIndex = sourceNodes.findIndex(
+            (node) => node.name === buildingName,
+          );
+          const buildingObjects = objectsForNodeIndices(new Set([buildingNodeIndex]));
+          if (buildingNodeIndex < 0 || !buildingObjects.length) {
+            console.warn(`Could not find building mesh ${buildingName} in the GLTF.`);
+            return;
+          }
+
+          const buildingBounds = new THREE.Box3();
+          buildingObjects.forEach((object) => {
+            buildingBounds.union(new THREE.Box3().setFromObject(object));
+          });
+          if (buildingBounds.isEmpty()) return;
+
+          const position = findBuildingCorner(
+            buildingObjects,
+            buildingBounds,
+            xSide,
+            zSide,
+          );
+          addCctvMarker(position);
+      });
+
       // compute the box that contains all the stuff
       // from root and below
       const box = new THREE.Box3().setFromObject(root);
@@ -171,7 +304,10 @@ function main() {
     const canvas = renderer.domElement;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
-    const needResize = canvas.width !== width || canvas.height !== height;
+    const pixelRatio = renderer.getPixelRatio();
+    const needResize =
+      canvas.width !== Math.floor(width * pixelRatio) ||
+      canvas.height !== Math.floor(height * pixelRatio);
     if (needResize) {
       renderer.setSize(width, height, false);
     }
