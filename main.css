@@ -2,9 +2,117 @@ html,
 body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  background: #030508;
+}
+#layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  width: 100vw;
+  height: 100vh;
+}
+#page-title {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  box-sizing: border-box;
+
+  padding-left: 5px;
+  color: #f1f4f8;
+  background: #030508;
+  border-bottom: 1px solid #28518a;
+  text-align: left;
+}
+#page-title h1 {
+  margin: 0;
+  max-width: none;
+  white-space: nowrap;
+  font-size: min(2.4vw, 34px);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.14;
+}
+#model-view {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #030508;
+  border-right: 1px solid #28518a;
+  border-left: 1px solid #28518a;
 }
 #c {
   width: 100%;
   height: 100%;
   display: block;
+}
+.annotation-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  padding: clamp(6px, 1.2vw, 18px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  color: #d9e6f5;
+  background: #05080d;
+  border-color: #28518a;
+}
+.annotation-panel h1 {
+  margin: 0 0 10px;
+  padding: 0 0 10px;
+  color: #82b7ff;
+  border-bottom: 1px solid #28518a;
+  font-size: clamp(11px, 1.1vw, 15px);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.annotation-list {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 8px;
+}
+#annotation-lines {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none;
+  overflow: visible;
+}
+.annotation-card {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  padding: clamp(5px, 0.8vw, 10px) 0;
+  color: #dce8f7;
+  background: transparent;
+  border-bottom: 1px solid rgb(40 81 138 / 75%);
+}
+.annotation-card h2 {
+  margin: 0 0 7px;
+  color: #f1f4f8;
+  font-size: clamp(11px, 1vw, 14px);
+  font-weight: 600;
+  letter-spacing: 0.025em;
+}
+.annotation-line {
+  fill: none;
+  stroke-width: 1.5;
+  opacity: 0.9;
+}
+@media (max-width: 600px) {
+  #page-title {
+    padding: 8px 12px;
+  }
+  #page-title h1 {
+    font-size: 2.1vw;
+  }
 }

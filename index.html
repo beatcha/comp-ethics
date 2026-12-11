@@ -6,7 +6,29 @@
     <link rel="stylesheet" href="main.css" />
   </head>
   <body>
-    <canvas id="c"></canvas>
+    <main id="layout">
+      <header id="page-title">
+        <h1>Mapping urban surveillance. St Peters Square, Manchester</h1>
+      </header>
+      <aside
+        id="annotations-left"
+        class="annotation-panel"
+        aria-label="Left marker notes"
+      >
+        <div id="annotation-left-cards" class="annotation-list"></div>
+      </aside>
+      <section id="model-view" aria-label="3D model view">
+        <canvas id="c"></canvas>
+      </section>
+      <aside
+        id="annotations-right"
+        class="annotation-panel"
+        aria-label="Right marker notes"
+      >
+        <div id="annotation-right-cards" class="annotation-list"></div>
+      </aside>
+    </main>
+    <svg id="annotation-lines" aria-hidden="true"></svg>
     <div id="loader"></div>
   </body>
   <script type="module" src="index.js"></script>

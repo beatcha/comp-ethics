@@ -23,7 +23,30 @@ function main() {
   controls.update();
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xb8c3ca);
+  scene.background = new THREE.Color(0x030508);
+  const annotationColumns = {
+    left: document.querySelector("#annotation-left-cards"),
+    right: document.querySelector("#annotation-right-cards"),
+  };
+  const annotationLines = document.querySelector("#annotation-lines");
+  const annotations = [];
+
+  function connectMarkerToNote(marker, title, color) {
+    const card = document.createElement("section");
+    card.className = "annotation-card";
+    card.dataset.side = annotations.length % 2 === 0 ? "left" : "right";
+    card.style.setProperty("--marker-color", color);
+    const heading = document.createElement("h2");
+    heading.textContent = title;
+    card.append(heading);
+    annotationColumns[card.dataset.side].append(card);
+
+    const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
+    line.setAttribute("class", "annotation-line");
+    line.setAttribute("stroke", color);
+    annotationLines.append(line);
+    annotations.push({ marker, card, line });
+  }
 
   {
     const skyColor = 0xeaf3ff;
@@ -49,9 +72,11 @@ function main() {
   scene.add(fillLight);
 
   function frameArea(sizeToFitOnScreen, boxSize, boxCenter, camera) {
-    const halfSizeToFitOnScreen = sizeToFitOnScreen * 0.5;
     const halfFovY = THREE.MathUtils.degToRad(camera.fov * 0.5);
-    const distance = halfSizeToFitOnScreen / Math.tan(halfFovY);
+    const halfFovX = Math.atan(Math.tan(halfFovY) * camera.aspect);
+    const limitingHalfFov = Math.min(halfFovX, halfFovY);
+    const radius = sizeToFitOnScreen;
+    const distance = (radius / Math.sin(limitingHalfFov)) * 1.15;
     // compute a unit vector that points in the direction the camera is now
     // in the xz plane from the center of the box
     const direction = new THREE.Vector3()
@@ -65,7 +90,7 @@ function main() {
 
     // pick some near and far values for the frustum that
     // will contain the box.
-    camera.near = boxSize / 100;
+    camera.near = Math.max(boxSize / 1000, 0.1);
     camera.far = boxSize * 100;
 
     camera.updateProjectionMatrix();
@@ -74,7 +99,15 @@ function main() {
     camera.lookAt(boxCenter.x, boxCenter.y, boxCenter.z);
   }
 
-  function addRedMarker(box, { radiusFactor = 0.32, minRadius = 2.5, heightOffset = 2 } = {}) {
+  function addRedMarker(
+    box,
+    {
+      radiusFactor = 0.32,
+      minRadius = 2.5,
+      heightOffset = 2,
+      title = "Model marker",
+    } = {},
+  ) {
     if (box.isEmpty()) return;
 
     const size = box.getSize(new THREE.Vector3());
@@ -113,6 +146,7 @@ function main() {
     );
     marker.renderOrder = 10;
     scene.add(marker);
+    connectMarkerToNote(marker, title, "#e51c2a");
   }
 
   function addCctvMarker(position) {
@@ -156,6 +190,7 @@ function main() {
     marker.position.copy(position);
     marker.renderOrder = 11;
     scene.add(marker);
+    connectMarkerToNote(marker, "CCTV camera", "#0877d1");
   }
 
   function findBuildingCorner(objects, bounds, xSide, zSide) {
@@ -223,7 +258,7 @@ function main() {
       objectsForNodeIndices(tramNodeIndices).forEach((object) => {
         tramBounds.union(new THREE.Box3().setFromObject(object));
       });
-      addRedMarker(tramBounds);
+      addRedMarker(tramBounds, { title: "Metrolink tram" });
 
       // The exported police vehicle is identified by its Polizia lightbar assembly.
       const policeNodeIndex = sourceNodes.findIndex((node) =>
@@ -231,7 +266,9 @@ function main() {
       );
       const policeObjects = objectsForNodeIndices(new Set([policeNodeIndex]));
       if (policeNodeIndex >= 0 && policeObjects[0]?.parent) {
-        addRedMarker(new THREE.Box3().setFromObject(policeObjects[0].parent));
+        addRedMarker(new THREE.Box3().setFromObject(policeObjects[0].parent), {
+          title: "Police van",
+        });
       } else {
         console.warn("Could not find the police vehicle lightbar in the GLTF.");
       }
@@ -245,9 +282,29 @@ function main() {
           personBounds.union(new THREE.Box3().setFromObject(object));
         });
         if (personNodeIndex >= 0 && !personBounds.isEmpty()) {
-          addRedMarker(personBounds, { radiusFactor: 0.5, minRadius: 1.1, heightOffset: 0.6 });
+          addRedMarker(personBounds, {
+            radiusFactor: 0.5,
+            minRadius: 1.1,
+            heightOffset: 0.6,
+            title: personName,
+          });
         } else {
           console.warn(`Could not find person model ${personName} in the GLTF.`);
+        }
+      });
+
+      // Mark the newly added billboard and kiosk objects.
+      ["Billboard", "Kiosk"].forEach((itemName) => {
+        const itemNodeIndex = sourceNodes.findIndex((node) => node.name === itemName);
+        const itemObjects = objectsForNodeIndices(new Set([itemNodeIndex]));
+        const itemBounds = new THREE.Box3();
+        itemObjects.forEach((object) => {
+          itemBounds.union(new THREE.Box3().setFromObject(object));
+        });
+        if (itemNodeIndex >= 0 && !itemBounds.isEmpty()) {
+          addRedMarker(itemBounds, { title: itemName });
+        } else {
+          console.warn(`Could not find ${itemName} in the GLTF.`);
         }
       });
 
@@ -289,6 +346,8 @@ function main() {
       const boxCenter = box.getCenter(new THREE.Vector3());
 
       // set the camera to frame the box
+      camera.aspect = canvas.clientWidth / canvas.clientHeight;
+      camera.updateProjectionMatrix();
       frameArea(boxSize * 0.5, boxSize, boxCenter, camera);
 
       // update the Trackball controls to handle the new size
@@ -323,6 +382,25 @@ function main() {
     }
 
     renderer.render(scene, camera);
+
+    annotations.forEach(({ marker, card, line }) => {
+      const point = marker.getWorldPosition(new THREE.Vector3()).project(camera);
+      const viewBounds = canvas.getBoundingClientRect();
+      const startX = viewBounds.left + (point.x * 0.5 + 0.5) * viewBounds.width;
+      const startY = viewBounds.top + (-point.y * 0.5 + 0.5) * viewBounds.height;
+      const visible =
+        point.z >= -1 && point.z <= 1 &&
+        startX >= viewBounds.left && startX <= viewBounds.right &&
+        startY >= viewBounds.top && startY <= viewBounds.bottom;
+      const cardBounds = card.getBoundingClientRect();
+      const endX = card.dataset.side === "left" ? cardBounds.right : cardBounds.left;
+      const endY = cardBounds.top + cardBounds.height / 2;
+      line.setAttribute("x1", startX);
+      line.setAttribute("y1", startY);
+      line.setAttribute("x2", endX);
+      line.setAttribute("y2", endY);
+      line.style.display = visible ? "" : "none";
+    });
 
     requestAnimationFrame(render);
   }
