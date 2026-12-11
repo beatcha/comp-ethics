@@ -6,6 +6,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 function main() {
   const canvas = document.querySelector("#c");
   const renderer = new THREE.WebGLRenderer({ antialias: true, canvas });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
 
   const fov = 45;
   const aspect = 2; // the canvas default
@@ -19,45 +22,23 @@ function main() {
   controls.update();
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("black");
+  scene.background = new THREE.Color(0xb8c3ca);
 
   {
-    const planeSize = 20;
-
-    const loader = new THREE.TextureLoader();
-    const texture = loader.load(
-      "https://threejs.org/manual/examples/resources/images/checker.png",
-    );
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.magFilter = THREE.NearestFilter;
-    texture.colorSpace = THREE.SRGBColorSpace;
-    const repeats = planeSize / 2;
-    texture.repeat.set(repeats, repeats);
-
-    const planeGeo = new THREE.PlaneGeometry(planeSize, planeSize);
-    const planeMat = new THREE.MeshPhongMaterial({
-      map: texture,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(planeGeo, planeMat);
-    mesh.rotation.x = Math.PI * -0.5;
-    scene.add(mesh);
-  }
-
-  {
-    const skyColor = 0xb1e1ff; // light blue
-    const groundColor = "red"; // brownish orange
-    const intensity = 20;
+    const skyColor = 0xe3edf5;
+    const groundColor = 0x9a968f;
+    const intensity = 1.2;
     const light = new THREE.HemisphereLight(skyColor, groundColor, intensity);
     scene.add(light);
   }
 
+  scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
   {
     const color = 0xffffff;
-    const intensity = 2;
+    const intensity = 0.45;
     const light = new THREE.DirectionalLight(color, intensity);
-    light.position.set(5, 10, 2);
+    light.position.set(-4, 8, 5);
     scene.add(light);
     scene.add(light.target);
   }
@@ -88,11 +69,84 @@ function main() {
     camera.lookAt(boxCenter.x, boxCenter.y, boxCenter.z);
   }
 
+  function addRedMarker(box) {
+    if (box.isEmpty()) return;
+
+    const size = box.getSize(new THREE.Vector3());
+    const radius = Math.max(2.5, Math.max(size.x, size.z) * 0.32);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 128;
+    const context = canvas.getContext("2d");
+    context.beginPath();
+    context.arc(64, 64, 48, 0, Math.PI * 2);
+    context.strokeStyle = "#ff1010";
+    context.lineWidth = 14;
+    context.stroke();
+    const texture = new THREE.CanvasTexture(canvas);
+    const marker = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false,
+        toneMapped: false,
+      }),
+    );
+    marker.scale.set(radius * 2, radius * 2, 1);
+    marker.position.set(
+      (box.min.x + box.max.x) / 2,
+      box.max.y + Math.max(2, size.y * 0.35),
+      (box.min.z + box.max.z) / 2,
+    );
+    marker.renderOrder = 10;
+    scene.add(marker);
+  }
+
   {
     const gltfLoader = new GLTFLoader();
-    gltfLoader.load("st-peters-sq.glb", (gltf) => {
+    gltfLoader.load(new URL("./st-peters-sq.gltf", import.meta.url).href, (gltf) => {
       const root = gltf.scene;
       scene.add(root);
+      root.updateMatrixWorld(true);
+
+      const objectsForNodeIndices = (nodeIndices) => {
+        const objects = [];
+        root.traverse((object) => {
+          const association = gltf.parser.associations.get(object);
+          if (association && nodeIndices.has(association.nodes)) {
+            objects.push(object);
+          }
+        });
+        return objects;
+      };
+
+      // Resolve model nodes by their source GLTF names, then use loader associations
+      // to find the corresponding objects in the rendered scene graph.
+      const sourceNodes = gltf.parser.json.nodes;
+      const tramNodeIndices = new Set(
+        sourceNodes.flatMap((node, index) =>
+          /^tram carriage/i.test(node.name ?? "") && node.children?.length
+            ? [index]
+            : [],
+        ),
+      );
+
+      // One marker spans both cars of the Metrolink tram.
+      const tramBounds = new THREE.Box3();
+      objectsForNodeIndices(tramNodeIndices).forEach((object) => {
+        tramBounds.union(new THREE.Box3().setFromObject(object));
+      });
+      addRedMarker(tramBounds);
+
+      // The exported police vehicle is identified by its Polizia lightbar assembly.
+      const policeNodeIndex = sourceNodes.findIndex((node) =>
+        /polizia led lightbar/i.test(node.name ?? ""),
+      );
+      const policeObjects = objectsForNodeIndices(new Set([policeNodeIndex]));
+      if (policeNodeIndex >= 0 && policeObjects[0]?.parent) {
+        addRedMarker(new THREE.Box3().setFromObject(policeObjects[0].parent));
+      } else {
+        console.warn("Could not find the police vehicle lightbar in the GLTF.");
+      }
 
       // compute the box that contains all the stuff
       // from root and below
@@ -108,6 +162,8 @@ function main() {
       controls.maxDistance = boxSize * 10;
       controls.target.copy(boxCenter);
       controls.update();
+    }, undefined, (error) => {
+      console.error("Could not load st-peters-sq.gltf:", error);
     });
   }
 
